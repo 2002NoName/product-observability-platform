@@ -4,6 +4,13 @@ Navigation: [README](../README.md) | [Stack](stack.md) | [Security](security.md)
 
 ## Start the environment
 
+### Prerequisites
+
+- Docker Engine or Docker Desktop with the Compose plugin.
+- Node.js 22 and npm for running the frontend or backend outside Compose.
+- Git and a modern browser for development and UI verification.
+- Recommended Docker resources: at least 4 GB of memory for Elasticsearch and the application containers.
+
 From the repository root:
 
 ```bash
@@ -15,6 +22,36 @@ The web client is available at `http://localhost:3000`, the API at `http://local
 For a local frontend outside Docker, copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_URL` to the API URL. The local environment file is ignored by Git.
 
 The one-shot `observability-setup` service performs the Elasticsearch GeoIP and Kibana Saved Objects bootstrap after the Elasticsearch and Kibana healthchecks pass. It exits after configuration is complete. Use `docker compose rm -f observability-setup` to remove the completed container from the local Docker list.
+
+## Stop and clean the environment
+
+Stop containers while preserving named volumes:
+
+```bash
+docker compose down
+```
+
+Stop containers and remove the Elasticsearch/Filebeat data volumes:
+
+```bash
+docker compose down --volumes
+```
+
+To remove generated containers, networks, and volumes and then rebuild from scratch:
+
+```bash
+docker compose down --volumes --remove-orphans
+docker compose up --build --remove-orphans
+```
+
+Use `--volumes` only when local log data and indexed events may be discarded.
+
+## Troubleshooting
+
+- **Port already in use:** check whether ports `3000`, `4000`, `5601`, or `9200` are occupied. Stop the conflicting process or change the relevant host port in `docker-compose.yml`, then use the updated URL.
+- **Elasticsearch starts slowly or becomes unhealthy:** the stack reserves 512 MB for Elasticsearch heap. Wait for its healthcheck, inspect `docker compose logs elasticsearch`, and ensure Docker has sufficient memory and disk.
+- **Not enough memory:** increase Docker Desktop memory or Linux host resources. Elasticsearch may be killed or enter a loop when memory is limited. At minimum, keep 4 GB available for the local Compose stack.
+- **Kibana or setup exits before readiness:** run `docker compose ps` and inspect `docker compose logs elasticsearch kibana observability-setup`. Do not start Filebeat manually until the setup completes successfully.
 
 ## Manage products
 
