@@ -54,7 +54,7 @@ The bootstrap imports the `API Logs` data view, dashboards, saved searches, and 
 - **Backend:** Node.js, Express, and Zod. The API owns validation, pagination, error responses, and in-memory state.
 - **Logging:** Pino and pino-http emit structured JSON. Filebeat reads Docker container logs and forwards them to Elasticsearch.
 - **Observability:** Kibana provides queries and dashboards over the Elasticsearch index.
-- **Delivery:** GitHub Actions runs quality and security gates, builds local OCI image archives on `main`, and signs them with Cosign.
+- **Delivery:** GitHub Actions runs a required Quality Gate, then builds, scans, and keylessly signs passing OCI archives on `main`.
 
 ## Technology choices
 
@@ -90,11 +90,11 @@ The REST API base URL is `http://localhost:4000`. The full endpoint contract, va
 
 ## CI/CD
 
-CI/CD uses one [CI workflow](.github/workflows/ci.yml) for pull requests, merge groups, pushes to any branch, and manual runs. It runs backend and frontend lint, tests, builds, and npm audits, plus Gitleaks and CodeQL. The aggregate **Quality Gate** job fails if any required check fails.
+CI/CD uses one [CI workflow](.github/workflows/ci.yml) for pull requests, merge groups, pushes to any branch, and manual runs. It runs backend and frontend lint, tests, builds, `npm audit --audit-level=high`, Gitleaks, and CodeQL. The aggregate **Quality Gate** fails if any of these jobs fails or is cancelled. The active `CI main` ruleset requires a pull request, an up-to-date branch, and **Quality Gate**; it blocks force pushes and branch deletion.
 
-[image-build-sign.yml](.github/workflows/image-build-sign.yml) runs only after a successful **CI** run on `main`. It creates OCI archives, scans those exact archives with Trivy, generates CycloneDX SBOMs, and signs archives that pass the vulnerability gate with keyless Cosign. Security reports and SBOMs are uploaded as evidence; passing runs also upload the OCI archives and Cosign bundles.
+[image-build-sign.yml](.github/workflows/image-build-sign.yml) runs after successful **CI** on `main`. It builds OCI archives, unpacks them into OCI layouts for Trivy scans, and generates CycloneDX SBOMs. Fixable HIGH/CRITICAL vulnerabilities fail the image gate. Reports and SBOMs are uploaded even when the image gate fails; only passing images are signed with keyless Cosign and uploaded with their bundles. This post-merge gate controls signing and artifact publication, not whether the merge itself is allowed.
 
-Repository branch protection is not encoded in workflow YAML. The `Quality Gate` status check must be selected as required in GitHub settings before it can block merging. See [docs/cicd.md](docs/cicd.md) for setup and verification.
+The ruleset is configured in GitHub rather than workflow YAML. See [docs/cicd.md](docs/cicd.md) for the full flow and artifact-verification steps.
 
 ## Security
 
@@ -129,7 +129,7 @@ Open **Actions** in GitHub and verify the expected workflow run:
 - pushes to any branch and pull requests run **CI**, including tests, build/lint, dependency audit, Gitleaks, and CodeQL;
 - a successful **CI** run on `main` triggers **Image Build and Sign**, which scans images, creates SBOMs, and signs passing OCI archives.
 
-The exact status checks shown as required on a pull request depend on repository branch protection settings; the repository workflow files alone do not prove a protection rule exists.
+The active `CI main` ruleset requires **Quality Gate** as its only status check; open the pull request’s **Checks** tab and inspect the gate’s jobs for details.
 
 ## Future improvements
 
