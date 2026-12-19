@@ -15,7 +15,7 @@ The repository uses one Quality Gate workflow for all code-validation events:
 PR / merge group / push to any branch
                  |
                  v
-Backend + Frontend + Secret scan + CodeQL
+Backend + Frontend + Dependency audit + Secret scan + CodeQL
                  |
                  v
           Quality Gate
@@ -46,7 +46,7 @@ The active `CI main` ruleset requires pull requests, requires the `Quality Gate`
 
 ## Image build, scan, SBOM, and signing
 
-`image-build-sign.yml` starts through `workflow_run` only when `CI` completed successfully on `main`. It exports each image once as an OCI archive, unpacks that archive to an OCI layout for Trivy, and scans the same image content that will be signed. It fails on fixable HIGH/CRITICAL vulnerabilities (`ignore-unfixed: true`) and generates CycloneDX SBOMs. Security reports and SBOMs are uploaded as evidence even if the vulnerability gate fails. Only passing images are signed with keyless Cosign and uploaded with their OCI archives. Artifacts are retained for 14 days.
+`image-build-sign.yml` starts through `workflow_run` after `CI` completes on `main`, and proceeds only when CI succeeded. It builds each image once as an OCI archive, unpacks the archive to an OCI layout, then uses Trivy to produce vulnerability reports and CycloneDX SBOMs from that image. A separate enforcement scan fails on fixable HIGH/CRITICAL vulnerabilities (`ignore-unfixed: true`). The evidence reports and SBOMs are uploaded even when this image gate fails; signing and upload of the image archives happen only after both images pass. The image gate runs after merge, so it blocks signing and image artifact publication, not the merge itself. Artifacts are retained for 14 days.
 
 The runtime Docker stages update Alpine packages and remove unused npm/Corepack tooling. The frontend starts Next.js directly with Node, so it does not need npm in the shipped image.
 
@@ -64,10 +64,11 @@ GitHub OIDC supplies a short-lived signing identity; the workflow only needs `id
 
 ## Verify artifacts and signatures
 
-1. Open **Actions** > **Image Build and Sign** for the successful `main` run.
-2. Download `image-security-evidence-<commit-sha>` and inspect the reports and SBOMs.
-3. For a passing image run, also download `signed-container-images-<commit-sha>`.
-4. Verify an archive against its bundle before loading or deploying:
+For a pull request, open **Checks** and confirm the required `Quality Gate` is green; expand its jobs to inspect lint, test, build, audit, secret-scan, or CodeQL results. After merge, open **Actions** > **Image Build and Sign** for the corresponding `main` run.
+
+1. Download `image-security-evidence-<commit-sha>` and inspect the Trivy reports and SBOMs.
+2. For a passing image run, also download `signed-container-images-<commit-sha>`.
+3. Verify an archive against its bundle before loading or deploying:
 
 ```bash
 cosign verify-blob \
