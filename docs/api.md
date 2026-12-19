@@ -8,7 +8,7 @@ Base URL: `http://localhost:4000`
 
 Successful `/api/*` responses contain a `data` property, except for `204 No Content`; `/health` returns its status fields directly. Error responses use `systemMessage` for logs and diagnostics and `userMessage` for display in the web client. Request logs record the HTTP method through `event.action`. The API has no authentication middleware; network exposure should be restricted accordingly.
 
-For local diagnostic exercises, mutation requests can include `X-Simulate-Failure: true` when `ENABLE_FAILURE_SIMULATION=true`. The API then returns `500 Internal Server Error` and records the failure in the structured log stream. The product form and delete-confirmation modal expose this option.
+For local diagnostics, mutation requests can include `X-Simulate-Failure: true` when `ENABLE_FAILURE_SIMULATION=true`. The API then returns `500 Internal Server Error` and records the failure in the structured log stream. The product form and delete-confirmation modal expose this option.
 
 ## Health
 

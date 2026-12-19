@@ -1,4 +1,4 @@
-# Zadanie Rekrutacyjne
+# Product Observability Platform
 
 ## Contents
 
@@ -27,7 +27,7 @@ The API initializes 10,000 products in memory when the process starts. The web c
 
 Data is process-local and is recreated after an API restart.
 
-The 10,000-record catalog exceeds the minimum assignment requirement of 2,000 products while keeping the sample workload observable in the UI and Elasticsearch dashboard.
+The 10,000-record catalog keeps the product workload visible in the UI and Elasticsearch dashboards.
 
 ## Quick start
 
@@ -76,8 +76,8 @@ GitHub Actions runs builds, linting, dependency auditing, secret scanning, and C
 
 ### Rejected alternatives
 
-- **Database:** rejected for the current scope because the assignment specifies process-local data and the application is intentionally designed to regenerate and discard records on restart. A database would add schema, migrations, and deployment dependencies without improving this exercise.
-- **Alternative observability stacks:** Loki/Prometheus or direct application export could also collect telemetry, but the requested and implemented end-to-end exercise requires searchable JSON logs, enrichment, dashboards, and a map; Elasticsearch and Kibana provide these directly.
+- **Database:** not used because the catalog is intentionally process-local and regenerated on restart. Persistence would add schema, migrations, and deployment dependencies outside the current product scope.
+- **Alternative observability stacks:** Loki/Prometheus or direct application export could also collect telemetry, but this platform needs searchable JSON logs, enrichment, dashboards, and a map; Elasticsearch and Kibana provide these directly.
 - **Private Cosign keys:** rejected because keyless signing uses GitHub OIDC and avoids repository-managed key rotation and secret exposure.
 
 ## Observability
