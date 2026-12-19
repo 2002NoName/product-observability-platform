@@ -41,4 +41,4 @@ The in-memory product store is initialized once when the API process starts. End
 
 ## Runtime characteristics
 
-The catalog is held in a process-local `Map`. Ten thousand records are generated during startup; this is intentionally above the assignment minimum of 2,000 records. A process restart creates a fresh catalog, so the service has no database connection or migration step.
+The catalog is held in a process-local `Map`. The API generates 10,000 products during startup, exceeding the assignment minimum of 2,000. A process restart creates a fresh catalog, so the service has no database connection or migration step.
