@@ -38,9 +38,9 @@ Client IP addresses, User-Agent values, and server-side stack traces are operati
 
 ## Supply-chain controls
 
-Gitleaks scans the complete Git history for committed secrets. CodeQL analyzes JavaScript and TypeScript and publishes findings to GitHub Code Scanning. Dependency audits and frontend/backend tests and builds run in the unified CI workflow. After successful CI on `main`, images are scanned with Trivy, receive CycloneDX SBOMs, are exported as OCI archives, and are signed with keyless Cosign/Sigstore signing. Reports, SBOMs, archives, and bundles are uploaded as workflow artifacts. Images are not published to GHCR. GitHub OIDC supplies the short-lived signing identity; no private signing key is stored in repository secrets.
+Gitleaks scans the complete Git history for committed secrets. CodeQL analyzes JavaScript and TypeScript and publishes findings to GitHub Code Scanning. Dependency audits and frontend/backend tests and builds run in the unified CI workflow. After successful CI on `main`, the image workflow builds OCI archives, scans their extracted OCI layouts with Trivy, and generates CycloneDX SBOMs. Fixable HIGH/CRITICAL findings fail the image gate. Reports and SBOMs are uploaded even on failure; only passing images are signed with keyless Cosign/Sigstore and uploaded with their bundles. Images are not published to GHCR. GitHub OIDC supplies the short-lived signing identity; no private signing key is stored in repository secrets.
 
-The workflows provide build/lint, tests, dependency audit, Gitleaks, CodeQL, Trivy, SBOM, and Cosign checks as described in [cicd.md](cicd.md). Branch protection must explicitly require the aggregate `Quality Gate`; whether that rule is active is controlled by GitHub repository settings and is not inferable from the repository alone.
+The workflows provide build/lint, tests, dependency audit, Gitleaks, CodeQL, Trivy, SBOM, and Cosign checks as described in [cicd.md](cicd.md). The active `CI main` ruleset requires a pull request, an up-to-date branch, and the aggregate `Quality Gate`; it also blocks force pushes and branch deletion. The image gate runs after merge, so it blocks signing and artifact publication rather than the merge.
 
 ## Local Compose limitations
 

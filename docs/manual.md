@@ -91,4 +91,4 @@ Local Docker and loopback addresses are randomly assigned to real Polish cities 
 
 ## Delivery workflow
 
-The container job exports the API and frontend images as OCI archives, signs each archive with Cosign, and uploads the archives and signature bundles as a workflow artifact. It does not publish images to a registry. A later deployment process should verify the Cosign bundle before loading an archive. Runtime catalog changes are lost when the API process restarts.
+After successful CI on `main`, the image workflow builds the API and frontend as OCI archives, unpacks them into OCI layouts for Trivy, and generates CycloneDX SBOMs. Fixable HIGH/CRITICAL findings fail the image gate. Trivy reports and SBOMs are uploaded even if the gate fails; only passing images are signed with keyless Cosign and uploaded with their signature bundles. The workflow retains artifacts for 14 days and does not publish images to a registry. A later deployment process should verify the Cosign bundle before loading an archive. Runtime catalog changes are lost when the API process restarts.
