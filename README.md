@@ -9,6 +9,9 @@
 - [API](#api)
 - [CI/CD](#cicd)
 - [Security](#security)
+- [Technology choices](#technology-choices)
+- [Verification](#verification)
+- [Future improvements](#future-improvements)
 - [Documentation](#documentation)
 
 ## Overview
@@ -23,6 +26,8 @@ The application manages products with the following attributes:
 The API initializes 10,000 products in memory when the process starts. The web client provides server-side search and pagination, as well as create, edit, and delete workflows.
 
 Data is process-local and is recreated after an API restart.
+
+The 10,000-record catalog exceeds the minimum assignment requirement of 2,000 products while keeping the sample workload observable in the UI and Elasticsearch dashboard.
 
 ## Quick start
 
@@ -51,6 +56,30 @@ The bootstrap imports the `API Logs` data view, dashboards, saved searches, and 
 - **Observability:** Kibana provides queries and dashboards over the Elasticsearch index.
 - **Delivery:** GitHub Actions runs quality and security gates, builds local OCI image archives on `main`, and signs them with Cosign.
 
+## Technology choices
+
+### Next.js and Express
+
+Next.js is used for the browser UI and Express for the REST API. This separates rendering and product workflows from the HTTP contract and keeps the API independently deployable. A single full-stack framework would make that separation and the existing frontend/backend build boundaries less clear.
+
+### Zod
+
+Zod provides shared, typed validation rules for API payloads and query parameters. It is also used in the frontend form for immediate feedback; the backend still validates every request independently. Keeping a single JavaScript/TypeScript validation library avoids duplicating validation in a second runtime or language.
+
+### Pino, Filebeat, Elasticsearch, and Kibana
+
+Pino emits low-overhead structured JSON. Docker captures that JSON, Filebeat reads the container logs and forwards them, Elasticsearch stores and searches the events, and Kibana provides data views and dashboards. Using Pino plus the Elastic stack keeps application telemetry structured while reusing the Docker runtime as the collection boundary.
+
+### GitHub Actions and Cosign
+
+GitHub Actions runs builds, linting, dependency auditing, secret scanning, and CodeQL in the repository. Cosign with keyless Sigstore signing proves the provenance of OCI archives without storing a private signing key. The archives are not published to a registry in the current implementation.
+
+### Rejected alternatives
+
+- **Database:** rejected for the current scope because the assignment specifies process-local data and the application is intentionally designed to regenerate and discard records on restart. A database would add schema, migrations, and deployment dependencies without improving this exercise.
+- **Alternative observability stacks:** Loki/Prometheus or direct application export could also collect telemetry, but the requested and implemented end-to-end exercise requires searchable JSON logs, enrichment, dashboards, and a map; Elasticsearch and Kibana provide these directly.
+- **Private Cosign keys:** rejected because keyless signing uses GitHub OIDC and avoids repository-managed key rotation and secret exposure.
+
 ## Observability
 
 The API emits ECS-aligned request events, including outcome, HTTP status, client IP, User-Agent metadata, and GeoIP enrichment for public addresses. Filebeat transports container logs to Elasticsearch, while Kibana provides two dashboards, client metadata search, and a request location map. See [docs/observability.md](docs/observability.md) for the event schema and operational commands.
@@ -61,13 +90,56 @@ The REST API base URL is `http://localhost:4000`. The full endpoint contract, va
 
 ## CI/CD
 
-CI/CD runs as three focused workflows. [push-checks.yml](.github/workflows/push-checks.yml) builds, lints, and scans for secrets on every push to a branch other than `main`. [pr-checks.yml](.github/workflows/pr-checks.yml) runs dependency auditing and CodeQL analysis on pull requests targeting any branch, including `main`, on merge queue groups, and on pushes to `main`. [image-build-sign.yml](.github/workflows/image-build-sign.yml) builds and signs container image archives only after `pr-checks.yml` succeeds on `main`.
+CI/CD uses one [CI workflow](.github/workflows/ci.yml) for pull requests, merge groups, pushes to any branch, and manual runs. It runs backend and frontend lint, tests, builds, and npm audits, plus Gitleaks and CodeQL. The aggregate **Quality Gate** job fails if any required check fails.
 
-Signed OCI image archives are attached to the `image-build-sign` workflow run; they are not published to a registry. See [docs/cicd.md](docs/cicd.md) for the full pipeline and required branch-protection status checks.
+[image-build-sign.yml](.github/workflows/image-build-sign.yml) runs only after a successful **CI** run on `main`. It creates OCI archives, scans those exact archives with Trivy, generates CycloneDX SBOMs, and signs archives that pass the vulnerability gate with keyless Cosign. Security reports and SBOMs are uploaded as evidence; passing runs also upload the OCI archives and Cosign bundles.
+
+Repository branch protection is not encoded in workflow YAML. The `Quality Gate` status check must be selected as required in GitHub settings before it can block merging. See [docs/cicd.md](docs/cicd.md) for setup and verification.
 
 ## Security
 
 The API uses Helmet, configured CORS, request rate limiting, bounded JSON payloads, and server-side Zod validation. Error responses separate technical `systemMessage` values from user-facing messages. Security controls and their enforcement points are described in [docs/security.md](docs/security.md).
+
+## Verification
+
+After `docker compose up --build --remove-orphans`, verify the running system with these checks:
+
+### API
+
+```bash
+curl --fail http://localhost:4000/health
+curl --fail "http://localhost:4000/api/products?page=1&limit=20"
+curl --fail http://localhost:4000/api/products/1
+```
+
+The health response includes `"status":"ok"` and the current in-memory record count. The list response contains `data` and `meta`; the detail response contains `data` for product `1`.
+
+### Frontend
+
+Open `http://localhost:3000`. The product table should load 20 records per page, search should update the result set, and create/edit/delete actions should update the list. A mutation can use **Simulate failure** in the local UI to confirm error logging.
+
+### Logs and dashboards
+
+Open `http://localhost:5601`, select the `API Logs` data view, and trigger an API request or a mutation failure. Verify request events in Kibana Discover or the **API Logs** dashboard. The **Docker Runtime Logs** dashboard should show container output, and **API Request Locations** should display enriched request locations.
+
+### CI
+
+Open **Actions** in GitHub and verify the expected workflow run:
+
+- pushes to any branch and pull requests run **CI**, including tests, build/lint, dependency audit, Gitleaks, and CodeQL;
+- a successful **CI** run on `main` triggers **Image Build and Sign**, which scans images, creates SBOMs, and signs passing OCI archives.
+
+The exact status checks shown as required on a pull request depend on repository branch protection settings; the repository workflow files alone do not prove a protection rule exists.
+
+## Future improvements
+
+Given more time, the following changes would be prioritized:
+
+- extend unit and integration coverage beyond the current backend API and frontend component tests;
+- add a deployment stage with environment-specific promotion and rollback;
+- add product authorization and a persistent production database, with migrations and backup/restore procedures;
+- enable Elasticsearch authentication/TLS, protect Kibana, restrict network exposure, and remove the root Docker socket/Filebeat setup or replace it with a least-privilege collector;
+- add application metrics, latency/error alerts, capacity monitoring, and log retention policies alongside the existing log dashboards.
 
 ## Documentation
 

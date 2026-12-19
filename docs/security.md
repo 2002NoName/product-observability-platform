@@ -38,6 +38,25 @@ Client IP addresses, User-Agent values, and server-side stack traces are operati
 
 ## Supply-chain controls
 
-Gitleaks scans the complete Git history for committed secrets. CodeQL analyzes JavaScript and TypeScript and publishes findings to GitHub Code Scanning. After these checks and the build checks pass on `main`, images are exported as OCI archives, signed with keyless Cosign/Sigstore signing, and uploaded with their bundles as workflow artifacts. Images are not published to GHCR by the current workflow. GitHub OIDC supplies the short-lived signing identity; no private signing key is stored in repository secrets.
+Gitleaks scans the complete Git history for committed secrets. CodeQL analyzes JavaScript and TypeScript and publishes findings to GitHub Code Scanning. Dependency audits and frontend/backend tests and builds run in the unified CI workflow. After successful CI on `main`, images are scanned with Trivy, receive CycloneDX SBOMs, are exported as OCI archives, and are signed with keyless Cosign/Sigstore signing. Reports, SBOMs, archives, and bundles are uploaded as workflow artifacts. Images are not published to GHCR. GitHub OIDC supplies the short-lived signing identity; no private signing key is stored in repository secrets.
 
-Branch protection should require `build-lint-check`, `secret-scan`, and `codeql` before a pull request can be merged.
+The workflows provide build/lint, tests, dependency audit, Gitleaks, CodeQL, Trivy, SBOM, and Cosign checks as described in [cicd.md](cicd.md). Branch protection must explicitly require the aggregate `Quality Gate`; whether that rule is active is controlled by GitHub repository settings and is not inferable from the repository alone.
+
+## Local Compose limitations
+
+The Docker Compose environment is for local diagnostics, not deployment:
+
+- Elasticsearch is intentionally started with `xpack.security.enabled=false`; it has no authentication or TLS and should be reachable only on the host loopback address.
+- Kibana is also bound to host loopback and has no production authentication or TLS setup in the Compose file.
+- Filebeat runs as `root`, mounts `/var/run/docker.sock` read-only, and reads Docker container data. This grants broad Docker visibility and should not be accepted on a production host.
+- The API and frontend ports are exposed to the Docker host, while Elasticsearch and Kibana are restricted to `127.0.0.1`. The API has no authentication middleware.
+- Failure simulation is enabled only in Compose for diagnostic logs and must remain disabled outside local testing.
+- Secrets and log data are retained according to local Docker volumes; retention, backup, encryption, and privacy controls are not implemented.
+
+## Production changes
+
+A production deployment should add authentication and authorization at the API and observability boundary, enforce least-privilege network policies, and keep administrative services off public networks. Elasticsearch and Kibana should use passwords or OIDC, TLS, encrypted storage, role-based access, audit logging, and managed backups.
+
+Filebeat should run with the least privileges needed for log collection. Prefer a non-Docker-socket log forwarding mechanism or a read-only, tightly scoped collector. Do not run Filebeat as root solely to access the Docker socket.
+
+The API should use a persistent database and migrations, secrets from a managed secret store, TLS termination, a hardened reverse proxy, and auth-aware rate limits. Metrics and alerting should cover ingestion lag, API latency and errors, resource usage, Elasticsearch health, and disk capacity. Retention and rotation policies should be documented and enforced.

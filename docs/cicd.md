@@ -4,42 +4,83 @@ Navigation: [README](../README.md) | [Stack](stack.md) | [Security](security.md)
 
 ## Overview
 
-CI/CD is split into three independent workflows, each scoped to a single stage of the pipeline:
+The repository uses one Quality Gate workflow for all code-validation events:
 
-| Workflow                                                            | Trigger                                                                                            | Purpose                          |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [`push-checks.yml`](../.github/workflows/push-checks.yml)           | Push to any branch except `main`, manual dispatch                                                  | Build, lint, and secret scanning |
-| [`pr-checks.yml`](../.github/workflows/pr-checks.yml)               | Pull request targeting any branch (including `main`), merge queue, push to `main`, manual dispatch | Dependency audit and CodeQL      |
-| [`image-build-sign.yml`](../.github/workflows/image-build-sign.yml) | `pr-checks.yml` completing successfully on `main`, manual dispatch                                 | Signed image archives            |
+| Workflow | Trigger | Purpose |
+| --- | --- | --- |
+| [`ci.yml`](../.github/workflows/ci.yml) | Pull request, merge group, push to any branch, manual dispatch | lint, test, build, dependency audit, secret scan, and CodeQL |
+| [`image-build-sign.yml`](../.github/workflows/image-build-sign.yml) | Successful `CI` completion on `main` | build, Trivy scan, SBOM, OCI archive, and Cosign |
 
-`main` only receives commits through a pull request from `dev`, which `pr-checks.yml` still gates. Direct pushes are excluded from `push-checks.yml` since `main` never receives them; the resulting push after merge instead triggers `pr-checks.yml`, and `image-build-sign.yml` only proceeds once that run succeeds.
+```text
+PR / merge group / push to any branch
+                 |
+                 v
+Backend + Frontend + Secret scan + CodeQL
+                 |
+                 v
+          Quality Gate
+                 |
+                 v
+        successful push to main
+                 |
+                 v
+Trivy -> SBOM -> OCI export -> Cosign -> artifacts
+```
 
-## Push checks
+## Quality Gate
 
-`push-checks.yml` runs on every push to a branch other than `main` (for example `dev` or a feature branch):
+The `ci.yml` workflow runs these jobs:
 
-1. `build-lint-check` installs dependencies (`npm ci`), lints (`npm run lint`), and builds (`npm run build`) the frontend, then the backend.
-2. `secret-scan` checks complete Git history with Gitleaks.
+- `Backend lint test build`: `npm ci`, lint, Vitest, and TypeScript build.
+- `Frontend lint test build`: `npm ci`, lint, Vitest, and Next.js build.
+- `Build and lint`: compatibility check for existing branch protection; fails if either backend or frontend build/test/lint job fails.
+- `Dependency audit`: runs `npm audit --audit-level=high` for both packages.
+- `Secret scan`: Gitleaks checks complete Git history.
+- `CodeQL analysis`: JavaScript/TypeScript CodeQL analysis.
+- `Quality Gate`: fails if any required job fails or is cancelled.
 
-Configure `build-lint-check` and `secret-scan` as required branch-protection status checks so a push that fails either job is rejected.
+This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. The `Build and lint` and `Dependency audit` check names are retained because the current `main` branch protection requires those exact status contexts; both now report from the unified workflow.
 
-## Pull request checks
+## Merge protection
 
-`pr-checks.yml` runs on pull requests targeting any branch, including `main`, on merge queue groups, and on pushes to `main`:
+Branch protection is configured in GitHub repository settings, not in YAML. Configure `main` with:
 
-1. `dependency-audit` runs `npm audit --audit-level=high` for the frontend and backend, rejecting high or critical vulnerabilities.
-2. `codeql` runs JavaScript/TypeScript analysis with no build capture and uploads results to GitHub Code Scanning.
+- a pull request before merging;
+- the `Quality Gate` status check as required;
+- required branches up to date;
+- force pushes blocked and branch deletion restricted.
 
-The push-to-`main` trigger both re-runs these gates on the merged code and lets CodeQL analyze the default branch to populate the repository's Security tab.
+This session's GitHub App integration could not inspect or change branch protection. Therefore branch protection may not be active until it is configured in GitHub. Workflow success alone does not block merge.
 
-Configure `dependency-audit` and `codeql` as required branch-protection status checks so a pull request cannot merge while either job fails.
+## Image build, scan, SBOM, and signing
 
-## Image build and sign
+`image-build-sign.yml` starts through `workflow_run` only when `CI` completed successfully on `main`. It exports OCI archives once, scans those exact files, fails HIGH/CRITICAL vulnerabilities that are fixable and not ignored (`ignore-unfixed: true`), and generates CycloneDX SBOMs. Security reports and SBOMs are uploaded as evidence even if the vulnerability gate fails. Only passing images are signed with keyless Cosign and uploaded with their OCI archives. Artifacts are retained for 14 days.
 
-`image-build-sign.yml` listens for `pr-checks.yml` to complete on `main` via `workflow_run`, and only proceeds when that run concluded successfully. This chains the pipeline on a push to `main`: `dependency-audit` and `codeql` must pass before an image is built and signed.
+Runs upload security evidence; successful image runs additionally upload:
 
-The job creates OCI archives for the API and frontend images tagged with the triggering commit SHA. It does not publish images to a registry. Cosign signs each archive with keyless Sigstore signing and writes a bundle alongside it. The archives and bundles are uploaded as a workflow artifact for 14 days.
+- backend and frontend OCI archives;
+- backend and frontend Cosign bundles.
 
-GitHub Actions obtains a short-lived OpenID Connect identity through the `id-token: write` permission; no private signing key is stored in repository secrets. A later deployment process can validate an archive with its Cosign bundle before loading or publishing it.
+The security evidence artifact is named `image-security-evidence-<commit-sha>`. The signed image artifact is named `signed-container-images-<commit-sha>` and contains:
 
-It can also be triggered manually with `workflow_dispatch`, in which case it builds from the ref that started the run.
+- backend and frontend OCI archives;
+- backend and frontend Cosign bundles.
+
+GitHub OIDC supplies a short-lived signing identity; the workflow only needs `id-token: write`. It does not publish images to a registry or store private signing keys.
+
+## Verify artifacts and signatures
+
+1. Open **Actions** > **Image Build and Sign** for the successful `main` run.
+2. Download `image-security-evidence-<commit-sha>` and inspect the reports and SBOMs.
+3. For a passing image run, also download `signed-container-images-<commit-sha>`.
+4. Verify an archive against its bundle before loading or deploying:
+
+```bash
+cosign verify-blob \
+  --bundle crud-api.bundle \
+  --certificate-identity-regexp "https://github.com/2002NoName/product-observability-platform/" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  crud-api.tar
+```
+
+Repeat with `crud-frontend.bundle` and `crud-frontend.tar`.
