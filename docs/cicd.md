@@ -31,13 +31,15 @@ Trivy -> SBOM -> OCI export -> Cosign -> artifacts
 
 The `ci.yml` workflow runs these jobs:
 
-- `Backend lint test build`: `npm ci`, lint, Vitest, TypeScript build, and `npm audit --audit-level=high`.
-- `Frontend lint test build`: `npm ci`, lint, Vitest, Next.js build, and `npm audit --audit-level=high`.
+- `Backend lint test build`: `npm ci`, lint, Vitest, and TypeScript build.
+- `Frontend lint test build`: `npm ci`, lint, Vitest, and Next.js build.
+- `Build and lint`: compatibility check for existing branch protection; fails if either backend or frontend build/test/lint job fails.
+- `Dependency audit`: runs `npm audit --audit-level=high` for both packages.
 - `Secret scan`: Gitleaks checks complete Git history.
 - `CodeQL analysis`: JavaScript/TypeScript CodeQL analysis.
 - `Quality Gate`: fails if any required job fails or is cancelled.
 
-This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing.
+This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. The `Build and lint` and `Dependency audit` check names are retained because the current `main` branch protection requires those exact status contexts; both now report from the unified workflow.
 
 ## Merge protection
 
