@@ -23,7 +23,7 @@ API request events include the following fields:
 | `client.geo.*`              | GeoIP country and coordinates for public IP addresses       |
 | `user_agent.*`              | Browser and operating-system metadata                       |
 
-Public addresses use the GeoIP database. Local Docker and loopback addresses are randomly assigned to a curated set of real Polish cities, allowing the request map to be exercised during local development. A reverse-proxy deployment can set `TRUST_PROXY=true` after the proxy is configured to sanitize forwarding headers.
+Public addresses use the GeoIP database. Local Docker and loopback addresses are randomly assigned to a curated set of real Polish cities, providing varied request-map data during local development. A reverse-proxy deployment can set `TRUST_PROXY=true` after the proxy is configured to sanitize forwarding headers.
 
 ## Failure simulation
 
