@@ -53,13 +53,13 @@ jobs:
   build-lint:
     name: Build and lint
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [quality-gate]
     if: always()
     steps:
-      - name: Fail if backend or frontend checks failed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail if the Quality Gate did not pass
+        if: needs.quality-gate.result != 'success'
         run: exit 1
-      - run: echo "Backend and frontend lint, tests, and builds passed"
+      - run: echo "Quality Gate passed"
 
   dependency-audit:
     name: Dependency audit
@@ -116,7 +116,7 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [backend, frontend, build-lint, dependency-audit, secret-scan, codeql]
+    needs: [backend, frontend, dependency-audit, secret-scan, codeql]
     if: always()
     steps:
       - name: Fail if any required job failed

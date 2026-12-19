@@ -33,13 +33,13 @@ The `ci.yml` workflow runs these jobs:
 
 - `Backend lint test build`: `npm ci`, lint, Vitest, and TypeScript build.
 - `Frontend lint test build`: `npm ci`, lint, Vitest, and Next.js build.
-- `Build and lint`: compatibility check for existing branch protection; fails if either backend or frontend build/test/lint job fails.
+- `Build and lint`: compatibility alias for existing branch protection; it only passes when the full `Quality Gate` passes.
 - `Dependency audit`: runs `npm audit --audit-level=high` for both packages.
 - `Secret scan`: Gitleaks checks complete Git history.
 - `CodeQL analysis`: JavaScript/TypeScript CodeQL analysis.
 - `Quality Gate`: fails if any required job fails or is cancelled.
 
-This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. The `Build and lint` and `Dependency audit` check names are retained because the current `main` branch protection requires those exact status contexts; both now report from the unified workflow.
+This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. The `Build and lint` and `Dependency audit` check names are retained for the existing branch-protection contexts shown in the PR check screen. `Build and lint` forwards the full Quality Gate result, so the existing required status cannot pass while another gate job fails.
 
 ## Merge protection
 
@@ -50,11 +50,11 @@ Branch protection is configured in GitHub repository settings, not in YAML. Conf
 - required branches up to date;
 - force pushes blocked and branch deletion restricted.
 
-This session's GitHub App integration could not inspect or change branch protection. Therefore branch protection may not be active until it is configured in GitHub. Workflow success alone does not block merge.
+The PR status screen showed the legacy required contexts `Build and lint` and `Dependency audit`. The workflow keeps those names for compatibility, and `Build and lint` now fails whenever the full Quality Gate fails. Other rule settings could not be inspected through the available GitHub API. For the intended explicit setup, replace the legacy required context with `Quality Gate` and verify the pull-request, up-to-date, force-push, and deletion rules in GitHub settings.
 
 ## Image build, scan, SBOM, and signing
 
-`image-build-sign.yml` starts through `workflow_run` only when `CI` completed successfully on `main`. It exports OCI archives once, scans those exact files, fails HIGH/CRITICAL vulnerabilities that are fixable and not ignored (`ignore-unfixed: true`), and generates CycloneDX SBOMs. Security reports and SBOMs are uploaded as evidence even if the vulnerability gate fails. Only passing images are signed with keyless Cosign and uploaded with their OCI archives. Artifacts are retained for 14 days.
+`image-build-sign.yml` starts through `workflow_run` only when `CI` completed successfully on `main`. It exports each image once as an OCI archive, unpacks that archive to an OCI layout for Trivy, and scans the same image content that will be signed. It fails on fixable HIGH/CRITICAL vulnerabilities (`ignore-unfixed: true`) and generates CycloneDX SBOMs. Security reports and SBOMs are uploaded as evidence even if the vulnerability gate fails. Only passing images are signed with keyless Cosign and uploaded with their OCI archives. Artifacts are retained for 14 days.
 
 Runs upload security evidence; successful image runs additionally upload:
 

@@ -20,25 +20,30 @@ jobs:
             - uses: actions/checkout@v5
               with:
                   ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-            - uses: docker/setup-buildx-action@v3
+            - uses: docker/setup-buildx-action@v4.4.1
             - uses: sigstore/cosign-installer@v3
-            - uses: docker/build-push-action@v6
+            - uses: docker/build-push-action@v7.4.0
               id: backend-image
               with:
                   context: ./backend
                   tags: crud-api:${{ github.event.workflow_run.head_sha || github.sha }}
                   outputs: type=oci,dest=/tmp/crud-api.tar
-            - uses: docker/build-push-action@v6
+            - uses: docker/build-push-action@v7.4.0
               id: frontend-image
               with:
                   context: ./frontend
                   tags: crud-frontend:${{ github.event.workflow_run.head_sha || github.sha }}
                   outputs: type=oci,dest=/tmp/crud-frontend.tar
+            - name: Unpack OCI archives for Trivy
+              run: |
+                  mkdir -p /tmp/crud-api-oci /tmp/crud-frontend-oci
+                  tar -xf /tmp/crud-api.tar -C /tmp/crud-api-oci
+                  tar -xf /tmp/crud-frontend.tar -C /tmp/crud-frontend-oci
             - name: Report backend image vulnerabilities
               if: always() && steps.backend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-api.tar
+                  input: /tmp/crud-api-oci
                   format: table
                   output: /tmp/crud-api-trivy.txt
                   exit-code: "0"
@@ -49,7 +54,7 @@ jobs:
               if: always() && steps.frontend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-frontend.tar
+                  input: /tmp/crud-frontend-oci
                   format: table
                   output: /tmp/crud-frontend-trivy.txt
                   exit-code: "0"
@@ -60,14 +65,14 @@ jobs:
               if: always() && steps.backend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-api.tar
+                  input: /tmp/crud-api-oci
                   format: cyclonedx
                   output: /tmp/crud-api-sbom.cdx.json
             - name: Generate frontend SBOM
               if: always() && steps.frontend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-frontend.tar
+                  input: /tmp/crud-frontend-oci
                   format: cyclonedx
                   output: /tmp/crud-frontend-sbom.cdx.json
             - name: Enforce backend image vulnerability policy
@@ -94,7 +99,7 @@ jobs:
                   severity: HIGH,CRITICAL
             - name: Upload scan reports and SBOMs
               if: always()
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7.0.2
               with:
                   name: image-security-evidence-${{ github.event.workflow_run.head_sha || github.sha }}
                   path: |
@@ -108,7 +113,7 @@ jobs:
                   retention-days: 14
             - run: cosign sign-blob --yes --bundle /tmp/crud-api.bundle /tmp/crud-api.tar
             - run: cosign sign-blob --yes --bundle /tmp/crud-frontend.bundle /tmp/crud-frontend.tar
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7.0.2
               with:
                   name: signed-container-images-${{ github.event.workflow_run.head_sha || github.sha }}
                   path: |
