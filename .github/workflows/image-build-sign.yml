@@ -79,7 +79,7 @@ jobs:
               if: always() && steps.backend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-api.tar
+                  input: /tmp/crud-api-oci
                   format: table
                   output: /tmp/crud-api-trivy-gate.txt
                   exit-code: "1"
@@ -90,7 +90,7 @@ jobs:
               if: always() && steps.frontend-image.outcome == 'success'
               uses: aquasecurity/trivy-action@v0.36.0
               with:
-                  input: /tmp/crud-frontend.tar
+                  input: /tmp/crud-frontend-oci
                   format: table
                   output: /tmp/crud-frontend-trivy-gate.txt
                   exit-code: "1"
