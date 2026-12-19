@@ -33,19 +33,16 @@ The `ci.yml` workflow runs these jobs:
 
 - `Backend lint test build`: `npm ci`, lint, Vitest, and TypeScript build.
 - `Frontend lint test build`: `npm ci`, lint, Vitest, and Next.js build.
-- `Build and lint`: compatibility status retained for the active ruleset; it only passes when the full `Quality Gate` passes.
 - `Dependency audit`: runs `npm audit --audit-level=high` for both packages.
 - `Secret scan`: Gitleaks checks complete Git history.
 - `CodeQL analysis`: JavaScript/TypeScript CodeQL analysis.
 - `Quality Gate`: fails if any required job fails or is cancelled.
 
-This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. Only `Quality Gate` should ultimately be configured as a required status check; the individual jobs remain visible for diagnosis but are not independent merge gates.
+This Gate applies identically to pull requests, merge groups, pushes to any branch, and manual runs. A failed lint, test, build, audit, secret scan, or CodeQL job prevents `Quality Gate` from passing. `Quality Gate` is the only required status check; individual jobs remain visible for diagnosis but are not independent merge gates.
 
 ## Merge protection
 
-The active `CI main` ruleset currently requires the legacy `Build and lint`, `Secret scan`, `CodeQL analysis`, and `Dependency audit` status contexts. It requires pull requests, blocks force pushes, and restricts branch deletion, but does not require branches to be up to date. The legacy `Build and lint` alias must remain until the ruleset is changed, or merges will be blocked.
-
-Update the ruleset in GitHub to require only `Quality Gate` and require branches to be up to date. The current session could read the ruleset but could not update it because the GitHub App token lacks ruleset write permission. After that change, the `Build and lint` compatibility alias can be removed. Requiring individual jobs as well as the gate duplicates policy and can leave stale check names blocking merges.
+The active `CI main` ruleset requires pull requests, requires the `Quality Gate` status check and branches to be up to date, blocks force pushes, and restricts branch deletion. Requiring individual jobs as well as the gate duplicates policy and can leave stale check names blocking merges.
 
 ## Image build, scan, SBOM, and signing
 
